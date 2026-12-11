@@ -218,6 +218,8 @@ func Test_toUint16(t *testing.T) {
 			-4294967297.0, uint16(65535),
 			-4294967296.0, uint16(0),
 			-4294967295.0, uint16(1),
+			math.Pow(2, 63) + math.Pow(2, 12), uint16(4096),
+			-math.Pow(2, 63) - math.Pow(2, 12), uint16(61440),
 			math.Inf(+1), uint16(0),
 			math.Inf(-1), uint16(0),
 		}
