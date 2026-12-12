@@ -385,6 +385,10 @@ func builtinStringSplit(call FunctionCall) Value {
 	if separatorValue.isRegExp() {
 		targetLength := len(target)
 		search := separatorValue.object().regExpValue().regularExpression
+		if targetLength == 0 && search.MatchString("") {
+			// An empty string split by a regexp that matches it gives [].
+			return objectValue(call.runtime.newArray(0))
+		}
 		valueArray := []Value{}
 		result := search.FindAllStringSubmatchIndex(target, -1)
 		lastIndex := 0

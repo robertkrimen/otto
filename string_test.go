@@ -305,6 +305,12 @@ func TestString_split(t *testing.T) {
 
 		test(`"ab".split(/a*/)`, ",b")
 
+		// An empty string gives [] when the regexp matches it.
+		test(`[
+            "".split(/x*/g).length, "".split(new RegExp).length, "".split(/(a)?/, 5).length,
+            "".split(/a/).length, "".split(/a/)[0] === ""
+        ].join()`, "0,0,0,1,true")
+
 		test(`_ = "A<B>bold</B>and<CODE>coded</CODE>".split(/<(\/)?([^<>]+)>/)`, "A,,B,bold,/,B,and,,CODE,coded,/,CODE,")
 		test(`_.length`, 13)
 		test(`_[1] === undefined`, true)
