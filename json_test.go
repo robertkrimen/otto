@@ -136,6 +136,15 @@ func TestJSON_stringify(t *testing.T) {
             ], null, '\t');
         `, "[\n\t\"e\",\n\t{\n\t\t\"pluribus\": \"unum\"\n\t}\n]")
 
+		// <, > and & are kept as is, not escaped for HTML.
+		test(`
+            JSON.stringify({"<a>": "x < y && y > z", url: "/?a=1&b=2"});
+        `, `{"<a>":"x < y && y > z","url":"/?a=1&b=2"}`)
+
+		test(`
+            JSON.stringify(["<b>", "&amp;"], null, 1);
+        `, "[\n \"<b>\",\n \"&amp;\"\n]")
+
 		test(`
             JSON.stringify(new Date(0));
         `, `"1970-01-01T00:00:00.000Z"`)

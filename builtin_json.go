@@ -178,18 +178,16 @@ func builtinJSONStringify(call FunctionCall) Value {
 	if !exists {
 		return Value{}
 	}
-	valueJSON, err := json.Marshal(value)
-	if err != nil {
+	// json.Marshal escapes <, > and & for HTML, JSON.stringify must not.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", ctx.gap)
+	if err := enc.Encode(value); err != nil {
 		panic(call.runtime.panicTypeError("JSON.stringify marshal: %s", err))
 	}
-	if ctx.gap != "" {
-		valueJSON1 := bytes.Buffer{}
-		if err = json.Indent(&valueJSON1, valueJSON, "", ctx.gap); err != nil {
-			panic(call.runtime.panicTypeError("JSON.stringify indent: %s", err))
-		}
-		valueJSON = valueJSON1.Bytes()
-	}
-	return stringValue(string(valueJSON))
+	// Encode ends the output with a newline.
+	return stringValue(strings.TrimSuffix(buf.String(), "\n"))
 }
 
 func builtinJSONStringifyWalk(ctx builtinJSONStringifyContext, key string, holder *object) (interface{}, bool) {
