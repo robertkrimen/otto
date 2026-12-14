@@ -145,6 +145,16 @@ func TestJSON_stringify(t *testing.T) {
             JSON.stringify(["<b>", "&amp;"], null, 1);
         `, "[\n \"<b>\",\n \"&amp;\"\n]")
 
+		// U+2028 and U+2029 are kept as is, not escaped.
+		test(`
+            JSON.stringify("a" + String.fromCharCode(0x2028) + "b" + String.fromCharCode(0x2029));
+        `, "\"a\u2028b\u2029\"")
+
+		// A backslash followed by the text u2028 stays escaped.
+		test(`
+            JSON.stringify("\\u2028");
+        `, `"\\u2028"`)
+
 		test(`
             JSON.stringify(new Date(0));
         `, `"1970-01-01T00:00:00.000Z"`)

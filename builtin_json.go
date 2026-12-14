@@ -187,7 +187,37 @@ func builtinJSONStringify(call FunctionCall) Value {
 		panic(call.runtime.panicTypeError("JSON.stringify marshal: %s", err))
 	}
 	// Encode ends the output with a newline.
-	return stringValue(strings.TrimSuffix(buf.String(), "\n"))
+	return stringValue(unescapeLineSeparators(strings.TrimSuffix(buf.String(), "\n")))
+}
+
+// unescapeLineSeparators turns the \u2028 and \u2029 escapes that
+// encoding/json writes back into the literal characters, as JSON.stringify
+// only escapes ", \ and control characters. A backslash always starts an
+// escape sequence in JSON text, so \\u2028 is left alone.
+func unescapeLineSeparators(s string) string {
+	if !strings.Contains(s, `\u202`) {
+		return s
+	}
+	var out strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\\' {
+			out.WriteByte(s[i])
+			continue
+		}
+		if strings.HasPrefix(s[i:], `\u2028`) {
+			out.WriteString("\u2028")
+			i += 5
+		} else if strings.HasPrefix(s[i:], `\u2029`) {
+			out.WriteString("\u2029")
+			i += 5
+		} else if i+1 < len(s) {
+			out.WriteString(s[i : i+2])
+			i++
+		} else {
+			out.WriteByte(s[i])
+		}
+	}
+	return out.String()
 }
 
 func builtinJSONStringifyWalk(ctx builtinJSONStringifyContext, key string, holder *object) (interface{}, bool) {
