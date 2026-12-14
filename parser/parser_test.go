@@ -134,9 +134,9 @@ func TestParserErr(t *testing.T) {
 
 		test("0x", "(anonymous): Line 1:1 Unexpected token ILLEGAL")
 
-		test("09", "(anonymous): Line 1:1 Unexpected token ILLEGAL")
+		test("09x", "(anonymous): Line 1:1 Unexpected token ILLEGAL")
 
-		test("018", "(anonymous): Line 1:1 Unexpected token ILLEGAL")
+		test("018e+", "(anonymous): Line 1:1 Unexpected token ILLEGAL")
 
 		test("01.0", "(anonymous): Line 1:3 Unexpected number")
 
@@ -959,6 +959,29 @@ func Test_parseStringLiteral(t *testing.T) {
 		test(`\x0`, `invalid escape: \x: len("0") != 2`)
 		test(`\x0`, `invalid escape: \x: len("0") != 2`)
 	})
+}
+
+func TestLeadingZeroNumericLiterals(t *testing.T) {
+	for _, tc := range []struct {
+		literal string
+		want    float64
+	}{
+		{"08", 8},
+		{"09", 9},
+		{"018", 18},
+		{"077", 63},
+		{"0778", 778},
+		{"008.02", 8.02},
+		{"009e+1", 90},
+	} {
+		t.Run(tc.literal, func(t *testing.T) {
+			_, program, err := testParse(tc.literal)
+			require.NoError(t, err)
+			number := program.Body[0].(*ast.ExpressionStatement).Expression.(*ast.NumberLiteral)
+			require.Equal(t, tc.literal, number.Literal)
+			require.InDelta(t, tc.want, number.Value, 0)
+		})
+	}
 }
 
 func Test_parseNumberLiteral(t *testing.T) {
