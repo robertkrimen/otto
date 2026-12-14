@@ -862,10 +862,10 @@ func (p *parser) scanNumericLiteral(decimalPoint bool) (token.Token, string) {
 				goto exponent
 			}
 			p.scanMantissa(8)
-			if p.chr == '8' || p.chr == '9' {
-				return token.ILLEGAL, p.str[chrOffset:p.chrOffset]
+			// An 8 or 9 makes the whole literal decimal despite the leading zero.
+			if !isDecimalDigit(p.chr) {
+				goto octal
 			}
-			goto octal
 		}
 	}
 
