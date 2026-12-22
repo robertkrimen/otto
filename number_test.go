@@ -67,6 +67,67 @@ func TestNumber_toString(t *testing.T) {
 	})
 }
 
+func TestNumber_toStringRadix(t *testing.T) {
+	tt(t, func() {
+		test, _ := test()
+
+		// Fractions.
+		test(`[(0.5).toString(2), (0.1).toString(3), (0.1).toString(8), (255.5).toString(16), (0.5).toString(36)].join()`,
+			"0.1,0.0022002200220022002200220022002201,0.0631463146314631464,ff.8,0.i")
+		test(`(0.1).toString(2)`, "0.0001100110011001100110011001100110011001100110011001101")
+		test(`(0.1).toString(16)`, "0.1999999999999a")
+		test(`(-255.5).toString(16)`, "-ff.8")
+		test(`[(-0.5).toString(2), (-1.25).toString(8)].join()`, "-0.1,-1.2")
+		test(`new Number(3.75).toString(2)`, "11.11")
+		test(`(1e-7).toString(16)`, "0.000001ad7f29abcaf48")
+		test(`(0.5).toString(29)`, "0.eeeeeeeeeef")
+		// The last digit is exactly half way: the even one wins, like in node.
+		test(`[(2.5).toString(5), (2.5).toString(7)].join()`, "2.2222222222222222222222,2.3333333333333333334")
+
+		// Issue 527.
+		test(`(1808927037068898626 / 1e15 * Math.PI).toString(36)`, "4du.wtt5xm9k")
+		test(`Math.random = function () { return 0.123456789; }; Math.random().toString(36).slice(2)`, "4fzzzxjylrz")
+
+		// Integers below 2^63 in magnitude are written out in full.
+		test(`[(0).toString(2), (-0).toString(2), (255).toString(16), (-255).toString(36), (35).toString(36)].join()`, "0,0,ff,-73,z")
+		test(`[Math.pow(2, 53) - 1, 1 - Math.pow(2, 53)].map(function (n) { return n.toString(36); }).join()`, "2gosa7pa2gv,-2gosa7pa2gv")
+		test(`[1152921504606847232, 4611686018427389000].map(function (n) { return n.toString(36); }).join()`, "8rc4kbdvss8w,z1ci99jj74zk")
+
+		// Larger ones end in zeros once the digits identify the number.
+		test(`[Math.pow(2, 53), Math.pow(2, 63), -Math.pow(2, 64)].map(function (n) { return n.toString(16); }).join()`,
+			"20000000000000,8000000000000000,-10000000000000000")
+		test(`[1e21, -1e21].map(function (n) { return [n.toString(16), n.toString(36)]; }).join()`,
+			"3635c9adc5dea00000,5v1j4f4ds7a000,-3635c9adc5dea00000,-5v1j4f4ds7a000")
+
+		test(`[Math.pow(2, 63), -Math.pow(2, 63)].map(function (n) { return n.toString(36); }).join()`, "1y2p0ij32e800,-1y2p0ij32e800")
+		// Rounding up can carry into a new leading digit.
+		test(`(3.87420489e26).toString(30)`, "1000000000000000000")
+
+		// The smallest, the smallest normal and the largest number.
+		test(`(5e-324).toString(2) === "0." + new Array(1074).join("0") + "1"`, true)
+		test(`(2.2250738585072014e-308).toString(34).slice(-11)`, "1gs2rv5dibl")
+		test(`Number.MAX_VALUE.toString(16) === "fffffffffffff8" + new Array(243).join("0")`, true)
+		test(`Number.MAX_VALUE.toString(2) === new Array(54).join("1") + new Array(972).join("0")`, true)
+
+		// Below a power of two the neighbour is closer than above it.
+		test(`Math.pow(2, -59).toString(33)`, "0.000000000002tfrgc0h2rwf")
+		// 41a79267851512 * 12^4 is exactly half way to the next number and rounds to 2^63.
+		test(`Math.pow(2, 63).toString(12)`, "41a792678515120000")
+		// An odd mantissa must not use that rule: the next shorter number is half way.
+		test(`(29399498367474600000).toString(36)`, "67d38e2c0vy00")
+
+		test(`[NaN, Infinity, -Infinity].map(function (n) { return n.toString(2); }).join()`, "NaN,Infinity,-Infinity")
+		test(`[(0.1).toString(), (0.1).toString(undefined), (0.1).toString(10), (1e21).toString(10)].join()`, "0.1,0.1,0.1,1e+21")
+		test(`[0, 1, 37, -2, NaN, null].map(function (radix) {
+            try {
+                return (0.5).toString(radix);
+            } catch (e) {
+                return e.name;
+            }
+        }).join()`, "RangeError,RangeError,RangeError,RangeError,RangeError,RangeError")
+	})
+}
+
 func TestNumber_toFixed(t *testing.T) {
 	tt(t, func() {
 		test, _ := test()

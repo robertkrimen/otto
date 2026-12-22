@@ -3,8 +3,10 @@ package otto
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"regexp"
 	"strconv"
+	"strings"
 	"unicode/utf16"
 )
 
@@ -29,6 +31,8 @@ func floatToString(value float64, bitsize int) string {
 	return strconv.FormatFloat(value, 'f', -1, bitsize)
 }
 
+// numberToStringRadix implements Number.prototype.toString for a radix other
+// than 10.
 func numberToStringRadix(value Value, radix int) string {
 	float := value.float64()
 	switch {
@@ -38,13 +42,86 @@ func numberToStringRadix(value Value, radix int) string {
 		return "Infinity"
 	case math.IsInf(float, -1):
 		return "-Infinity"
-	case float == 0:
-		return "0"
+	case float == math.Trunc(float) && math.Abs(float) < 1<<63:
+		return strconv.FormatInt(int64(float), radix)
 	}
-	// FIXME This is very broken
-	// Need to do proper radix conversion for floats, ...
-	// This truncates large floats (so bad).
-	return strconv.FormatInt(int64(float), radix)
+	sign := ""
+	if float < 0 {
+		sign = "-"
+		float = -float
+	}
+	digits, point := shortestDigits(float, radix)
+	switch {
+	case point == 0:
+		return sign + "0." + digits
+	case point < len(digits):
+		return sign + digits[:point] + "." + digits[point:]
+	default:
+		return sign + digits + strings.Repeat("0", point-len(digits))
+	}
+}
+
+// shortestDigits returns the fewest digits d1 d2 d3... such that the number
+// 0.d1d2d3... * radix^point still rounds to value. value must be finite and > 0.
+// A value below 1 keeps its leading zeros as digits, with point 0.
+//
+// This is the free-format algorithm of Steele and White: generate the exact
+// digits one by one and stop as soon as the rest no longer matters.
+func shortestDigits(value float64, radix int) (string, int) {
+	// value is num/den. low/den and high/den are half the distance to the
+	// float64 below and above: anything closer than that rounds to value.
+	bits := math.Float64bits(value)
+	mantissa, exponent := int64(bits&(1<<52-1)), int(bits>>52)
+	low, high := big.NewInt(2), big.NewInt(2)
+	if mantissa == 0 && exponent > 1 {
+		low.SetInt64(1) // Below a power of two the floats are twice as dense.
+	}
+	if exponent == 0 {
+		exponent = 1 // Subnormal numbers have no implicit leading bit.
+	} else {
+		mantissa += 1 << 52
+	}
+	num, den := big.NewInt(4*mantissa), big.NewInt(1)
+	if shift := exponent - 1077; shift > 0 {
+		num.Lsh(num, uint(shift))
+		low.Lsh(low, uint(shift))
+		high.Lsh(high, uint(shift))
+	} else {
+		den.Lsh(den, uint(-shift))
+	}
+	// A number exactly half way rounds to the even mantissa.
+	within := func(distance, limit *big.Int) bool {
+		cmp := distance.Cmp(limit)
+		return cmp < 0 || cmp == 0 && mantissa%2 == 0
+	}
+
+	// Scale by radix^point, so that the first digit is the one after the point.
+	base, rest := big.NewInt(int64(radix)), new(big.Int)
+	point := 0
+	for ; within(rest.Sub(den, num), high); point++ {
+		den.Mul(den, base)
+	}
+
+	var digits []byte
+	digit := new(big.Int)
+	for {
+		digit.QuoRem(num.Mul(num, base), den, num)
+		low.Mul(low, base)
+		high.Mul(high, base)
+		rest.Sub(den, num)
+		down, up := within(num, low), within(rest, high)
+		cmp := rest.Cmp(num)
+		if up && (!down || cmp < 0 || cmp == 0 && digit.Bit(0) == 1) {
+			// The next digit up is closer, or as close and even, like in node.
+			// It is always below radix: otherwise the previous step would
+			// already have rounded up.
+			digit.Add(digit, big.NewInt(1))
+		}
+		digits = append(digits, digit.Text(radix)...)
+		if down || up {
+			return string(digits), point
+		}
+	}
 }
 
 func (v Value) string() string {
