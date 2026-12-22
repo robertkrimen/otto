@@ -3,6 +3,7 @@ package otto
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"regexp"
 	"strconv"
 	"unicode/utf16"
@@ -41,10 +42,82 @@ func numberToStringRadix(value Value, radix int) string {
 	case float == 0:
 		return "0"
 	}
-	// FIXME This is very broken
-	// Need to do proper radix conversion for floats, ...
-	// This truncates large floats (so bad).
-	return strconv.FormatInt(int64(float), radix)
+	if math.Trunc(float) == float && math.Abs(float) < 1<<53 {
+		return strconv.FormatInt(int64(float), radix)
+	}
+	if float < 0 {
+		return "-" + positiveFloatToRadix(-float, radix)
+	}
+	return positiveFloatToRadix(float, radix)
+}
+
+// positiveFloatToRadix returns value, which must be positive and finite, in the
+// given radix. The fraction has only as many digits as needed to tell value
+// apart from the floats next to it, like ECMA-262 9.8.1 does for radix 10.
+func positiveFloatToRadix(value float64, radix int) string {
+	const (
+		mantissaBits = 52
+		implicitBit  = 1 << mantissaBits
+		alphabet     = "0123456789abcdefghijklmnopqrstuvwxyz"
+	)
+
+	// Split value into mantissa / 2^shift.
+	bits := math.Float64bits(value)
+	mantissa := int64(bits & (implicitBit - 1))
+	shift := 1075 - int(bits>>mantissaBits)
+	if shift == 1075 {
+		shift-- // subnormal, has no implicit bit
+	} else {
+		mantissa |= implicitBit
+	}
+	if shift <= 0 {
+		integer := big.NewInt(mantissa)
+		return integer.Lsh(integer, uint(-shift)).Text(radix)
+	}
+
+	// Scale everything by two more bits, to have integers for the distances
+	// from value to the points halfway to the floats below and above it. The
+	// float below a power of two is only half as far away.
+	one := new(big.Int).Lsh(big.NewInt(1), uint(shift)+2)
+	rest := new(big.Int).Lsh(big.NewInt(mantissa), 2)
+	below, above := big.NewInt(2), big.NewInt(2)
+	if mantissa == implicitBit {
+		below.SetInt64(1)
+	}
+
+	digit := new(big.Int)
+	digit.QuoRem(rest, one, rest)
+	result := []byte(digit.Text(radix))
+	if rest.Sign() == 0 {
+		return string(result)
+	}
+	result = append(result, '.')
+
+	base := big.NewInt(int64(radix))
+	tmp := new(big.Int)
+	for {
+		rest.Mul(rest, base)
+		below.Mul(below, base)
+		above.Mul(above, base)
+		digit.QuoRem(rest, one, rest)
+		next := digit.Int64()
+
+		// Stop when the digits are close enough to value, either as they are
+		// or with the last one rounded up.
+		down := rest.Cmp(below) < 0
+		up := tmp.Add(rest, above).Cmp(one) > 0
+		if down && up {
+			half := tmp.Lsh(rest, 1).Cmp(one)
+			up = half > 0 || (half == 0 && next%2 == 1)
+		}
+		if up {
+			next++
+		}
+		result = append(result, alphabet[next])
+		if down || up {
+			return string(result)
+		}
+	}
 }
 
 func (v Value) string() string {

@@ -67,6 +67,24 @@ func TestNumber_toString(t *testing.T) {
 	})
 }
 
+func TestNumber_toStringRadix(t *testing.T) {
+	tt(t, func() {
+		test, _ := test()
+
+		test(`(255).toString(16)`, "ff")
+		test(`(-255).toString(16)`, "-ff")
+		test(`(1.5).toString(2)`, "1.1")
+		test(`(-0.5).toString(16)`, "-0.8")
+		test(`(0.25).toString(3)`, "0.02020202020202020202020202020202021")
+		test(`(0.1).toString(3)`, "0.0022002200220022002200220022002201")
+		test(`Math.PI.toString(36)`, "3.53i5ab8p5f")
+		test(`((1808927037068898626 / 1e15) * Math.PI).toString(36)`, "4du.wtt5xm9k")
+		test(`(1e21).toString(16)`, "3635c9adc5dea00000")
+		test(`Number.MIN_VALUE.toString(2).length`, 1076)
+		test(`Number.MAX_VALUE.toString(2).length`, 1024)
+	})
+}
+
 func TestNumber_toFixed(t *testing.T) {
 	tt(t, func() {
 		test, _ := test()
