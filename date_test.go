@@ -176,6 +176,15 @@ func TestDate_toISOString(t *testing.T) {
 		defer mockUTC()()
 
 		test(`new Date(0).toISOString()`, "1970-01-01T00:00:00.000Z")
+		test(`(function() {
+			try {
+				new Date(NaN).toISOString();
+				return false;
+			} catch (err) {
+				return err instanceof RangeError;
+			}
+		})()`, true)
+		test(`JSON.stringify(new Date(NaN))`, "null")
 	})
 }
 
