@@ -205,6 +205,11 @@ func TestString_match(t *testing.T) {
             "abc___abc_abc__abc__abc".match(abc)
         `, "abc,abc,abc,abc,abc")
 		test(`abc.lastIndex`, 23)
+		test(`"".match(abc) === null`, true)
+		test(`abc.lastIndex`, 0)
+
+		test(`"abc".match(/z/) === null`, true)
+		test(`"abc".match(/z/g) === null`, true)
 	})
 }
 
