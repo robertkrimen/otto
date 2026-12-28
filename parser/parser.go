@@ -67,6 +67,7 @@ type parser struct {
 		idx   file.Idx
 		count int
 	}
+	depth             int
 	idx               file.Idx
 	token             token.Token
 	offset            int
@@ -238,9 +239,37 @@ func (p *parser) slice(idx0, idx1 file.Idx) string {
 	return ""
 }
 
-func (p *parser) parse() (*ast.Program, error) {
+// maxNestingDepth bounds the recursion depth of the parser so that deeply nested
+// input produces a syntax error instead of exhausting the goroutine stack.
+const maxNestingDepth = 1000
+
+type nestingDepthError struct{}
+
+func (p *parser) enter() {
+	p.depth++
+	if p.depth > maxNestingDepth {
+		panic(nestingDepthError{})
+	}
+}
+
+func (p *parser) leave() {
+	p.depth--
+}
+
+func (p *parser) parse() (program *ast.Program, err error) { //nolint:nonamedreturns
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if _, ok := recovered.(nestingDepthError); !ok {
+				panic(recovered)
+			}
+			p.error(p.idx, "Maximum nesting depth exceeded")
+			program = &ast.Program{File: p.file}
+			err = p.errors.Err()
+		}
+	}()
+
 	p.next()
-	program := p.parseProgram()
+	program = p.parseProgram()
 	if false {
 		p.errors.Sort()
 	}

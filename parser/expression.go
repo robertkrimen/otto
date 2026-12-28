@@ -456,6 +456,9 @@ func (p *parser) parseBracketMember(left ast.Expression) ast.Expression {
 }
 
 func (p *parser) parseNewExpression() ast.Expression {
+	p.enter()
+	defer p.leave()
+
 	idx := p.expect(token.NEW)
 	callee := p.parseLeftHandSideExpression()
 	node := &ast.NewExpression{
@@ -589,6 +592,9 @@ func (p *parser) parsePostfixExpression() ast.Expression {
 }
 
 func (p *parser) parseUnaryExpression() ast.Expression {
+	p.enter()
+	defer p.leave()
+
 	switch p.token {
 	case token.PLUS, token.MINUS, token.NOT, token.BITWISE_NOT:
 		fallthrough
@@ -909,6 +915,9 @@ func (p *parser) parseConditionalExpression() ast.Expression {
 }
 
 func (p *parser) parseAssignmentExpression() ast.Expression {
+	p.enter()
+	defer p.leave()
+
 	left := p.parseConditionalExpression()
 	var operator token.Token
 	switch p.token {
