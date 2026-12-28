@@ -1252,3 +1252,28 @@ func BenchmarkParser(b *testing.B) {
 		require.NoError(b, err)
 	}
 }
+
+func TestParseNestingDepthLimit(t *testing.T) {
+	tt(t, func() {
+		deep := []string{
+			strings.Repeat("!", 2000000) + "1",
+			strings.Repeat("(", 200000) + "1" + strings.Repeat(")", 200000),
+			strings.Repeat("new ", 200000) + "Object",
+			strings.Repeat("a?1:", 200000) + "1",
+		}
+		for _, src := range deep {
+			_, err := ParseFile(nil, "", src, 0)
+			if err == nil {
+				t.Fatal("expected a syntax error for excessively nested input")
+			}
+			if !strings.Contains(err.Error(), "Maximum nesting depth exceeded") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		}
+
+		_, err := ParseFile(nil, "", strings.Repeat("(", 100)+"1"+strings.Repeat(")", 100), 0)
+		is(err, nil)
+		_, err = ParseFile(nil, "", strings.Repeat("!", 100)+"1", 0)
+		is(err, nil)
+	})
+}
