@@ -718,3 +718,25 @@ func TestArray_new(t *testing.T) {
         `, "1,object,true,1,object,true")
 	})
 }
+
+func TestArray_joinLengthBeforeSeparator(t *testing.T) {
+	tt(t, func() {
+		test, _ := test()
+		test(`
+            var items = ["a", "b"];
+            items.join({ toString: function () {
+                items.push("c");
+                return "-";
+            }});
+        `, "a-b")
+
+		test(`
+            var converted = false;
+            [].join({ toString: function () {
+                converted = true;
+                return ",";
+            }});
+            converted;
+        `, true)
+	})
+}
