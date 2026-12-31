@@ -519,6 +519,18 @@ scope, stash, etc. into a new runtime.
 
 Be on the lookout for memory leaks or inadvertent sharing of resources.
 
+### func (Otto) Delete
+
+```go
+func (self Otto) Delete(name string) bool
+```
+
+Delete removes a top-level binding. It returns true if the property was removed
+or was already absent. It returns false for a non-configurable property.
+
+Use `vm.Delete("foo")` to remove a binding created with `vm.Set("foo", "bar")`.
+Setting its value to `otto.UndefinedValue()` leaves the binding in place.
+
 ### func (Otto) Get
 
 ```go

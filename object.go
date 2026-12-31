@@ -1,5 +1,7 @@
 package otto
 
+import "slices"
+
 type object struct {
 	value         interface{}
 	runtime       *runtime
@@ -136,13 +138,7 @@ func (o *object) deleteProperty(name string) {
 	}
 
 	delete(o.property, name)
-	for index, prop := range o.propertyOrder {
-		if name == prop {
-			if index == len(o.propertyOrder)-1 {
-				o.propertyOrder = o.propertyOrder[:index]
-			} else {
-				o.propertyOrder = append(o.propertyOrder[:index], o.propertyOrder[index+1:]...)
-			}
-		}
+	if index := slices.Index(o.propertyOrder, name); index >= 0 {
+		o.propertyOrder = slices.Delete(o.propertyOrder, index, index+1)
 	}
 }
