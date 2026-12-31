@@ -195,6 +195,11 @@ func TestNumber_toLocaleString(t *testing.T) {
 				new Number(4510).toLocaleString('nl-NL')
             ];
         `, "4,510,4,510,4.510")
+
+		// A tag that is not well-formed used to panic, one with unknown parts still does not fail.
+		test(`raise: (4510).toLocaleString("x")`, "RangeError: toLocaleString() invalid language tag: x")
+		test(`(4510).toLocaleString(3)`, "4,510")
+		test(`(4510).toLocaleString("xx")`, "4,510")
 	})
 }
 
