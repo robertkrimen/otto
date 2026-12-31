@@ -1,6 +1,7 @@
 package otto
 
 import (
+	"errors"
 	"math"
 
 	"golang.org/x/text/language"
@@ -108,8 +109,15 @@ func builtinNumberToLocaleString(call FunctionCall) Value {
 	value := call.thisClassObject(classNumberName).primitiveValue()
 	locale := call.Argument(0)
 	lang := defaultLanguage
-	if locale.IsDefined() {
-		lang = language.MustParse(locale.string())
+	// Numbers and booleans name no locale, so the default is used.
+	if locale.IsDefined() && !locale.IsNumber() && !locale.IsBoolean() {
+		tag, err := language.Parse(locale.string())
+		// A well-formed but unknown subtag is left out of the tag, as other engines do.
+		var unknown interface{ Subtag() string }
+		if err != nil && !errors.As(err, &unknown) {
+			panic(call.runtime.panicRangeError("toLocaleString() invalid language tag: " + locale.string()))
+		}
+		lang = tag
 	}
 
 	p := message.NewPrinter(lang)
