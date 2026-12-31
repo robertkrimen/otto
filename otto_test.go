@@ -924,6 +924,59 @@ func Test_stringToFloat(t *testing.T) {
 	})
 }
 
+func TestOttoDelete(t *testing.T) {
+	vm := New()
+	require.NoError(t, vm.Set("foo", "bar"))
+	require.NoError(t, vm.Set("foo", UndefinedValue()))
+	value, err := vm.Run("foo")
+	require.NoError(t, err)
+	require.True(t, value.IsUndefined())
+
+	require.True(t, vm.Delete("foo"))
+	_, err = vm.Run("foo")
+	require.EqualError(t, err, "ReferenceError: 'foo' is not defined")
+	require.True(t, vm.Delete("foo"), "deleting a missing binding succeeds")
+
+	require.NoError(t, vm.Set("foo", "again"))
+	value, err = vm.Run("foo")
+	require.NoError(t, err)
+	require.Equal(t, "again", value.String())
+}
+
+func TestOttoDeleteDescriptor(t *testing.T) {
+	vm := New()
+	_, err := vm.Run(`
+		var permanent = 42;
+		Object.defineProperty(this, "a.b", {
+			configurable: true,
+			get: function () { throw "getter called"; }
+		});
+	`)
+	require.NoError(t, err)
+	require.False(t, vm.Delete("permanent"))
+	require.True(t, vm.Delete("a.b"))
+	value, err := vm.Run(`permanent === 42 && !this.hasOwnProperty("a.b")`)
+	require.NoError(t, err)
+	require.Equal(t, TrueValue(), value)
+}
+
+func TestOttoDeletePropertyOrder(t *testing.T) {
+	vm := New()
+	global := vm.runtime.globalObject
+	start := len(global.propertyOrder)
+	require.NoError(t, vm.Set("firstBinding", 0))
+	require.NoError(t, vm.Set("temporaryBinding", 1))
+	require.NoError(t, vm.Set("lastBinding", 2))
+	order := global.propertyOrder[start:]
+
+	require.True(t, vm.Delete("temporaryBinding"))
+	require.Equal(t, []string{"firstBinding", "lastBinding"}, global.propertyOrder[start:])
+	require.Empty(t, order[2], "the backing array should not retain a duplicate name")
+
+	require.True(t, vm.Delete("lastBinding"))
+	require.Empty(t, order[1], "the backing array should not retain the removed name")
+}
+
 func Test_delete(t *testing.T) {
 	tt(t, func() {
 		test, _ := test()

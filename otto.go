@@ -359,6 +359,16 @@ func (o Otto) setValue(name string, value Value) {
 	o.runtime.globalStash.setValue(name, value, false)
 }
 
+// Delete removes the named top-level binding using JavaScript's delete
+// semantics. It returns true if the binding was removed or did not exist,
+// and false if the property is not configurable.
+//
+// Delete treats name as a literal property key. Setting its value to
+// UndefinedValue leaves the binding in place.
+func (o Otto) Delete(name string) bool {
+	return o.runtime.globalStash.deleteBinding(name)
+}
+
 // SetDebuggerHandler sets the debugger handler to fn.
 func (o Otto) SetDebuggerHandler(fn func(vm *Otto)) {
 	o.runtime.debugger = fn
