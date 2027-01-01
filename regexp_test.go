@@ -136,6 +136,43 @@ func TestRegExp_exec(t *testing.T) {
             [ ghi[1] === undefined, ghi[2] === 's' ];
         `, "true,true")
 
+		// lastIndex counts UTF-16 code units, not bytes.
+		test(`
+            abc = /é(x)?/g;
+            def = "日éx😋é";
+            ghi = [];
+            while (ghi.length < 9 && (jkl = abc.exec(def)) !== null) {
+                ghi.push(jkl.index + ":" + abc.lastIndex + ":" + jkl[1]);
+            }
+            [ ghi.join(), abc.lastIndex ];
+        `, "1:3:x,5:6:undefined,0")
+
+		test(`
+            abc = /./g;
+            function exec(target, lastIndex) {
+                abc.lastIndex = lastIndex;
+                var match = abc.exec(target);
+                return match && match[0] + match.index + ":" + abc.lastIndex;
+            }
+            [ exec("日本", 1), exec("日本", 0), exec("éa", 1), exec("日本", 2), exec("日本", -1) ];
+        `, "本1:2,日0:1,a1:2,,")
+
+		// Move lastIndex back after a match and after a failed match.
+		test(`
+            abc = /[ab]/g;
+            def = "日a😋本b語é";
+            ghi = [ 7, 5, 3, 4, 1, 8, 2, 0 ].map(function(lastIndex) {
+                abc.lastIndex = lastIndex;
+                var match = abc.exec(def);
+                return match && match[0] + match.index + ":" + abc.lastIndex;
+            });
+            ghi.join();
+        `, ",b5:6,b5:6,b5:6,a1:2,,b5:6,a1:2")
+
+		// UTF-8 can't split a surrogate pair, so the search starts after it.
+		test(`exec("😋a", 1)`, "a2:3")
+		test(`exec("😋", 1)`, "null")
+
 		test(`
             var abc = /[abc](\d)?/.exec("a0 b c1 d3");
             [ abc.length, abc.input, abc.index, abc ];

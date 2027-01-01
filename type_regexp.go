@@ -3,6 +3,7 @@ package otto
 import (
 	"fmt"
 	"regexp"
+	"unicode/utf8"
 
 	"github.com/robertkrimen/otto/parser"
 )
@@ -11,9 +12,17 @@ type regExpObject struct {
 	regularExpression *regexp.Regexp
 	source            string
 	flags             string
+	lastPosition      stringPosition // where the last global search ended or failed
 	global            bool
 	ignoreCase        bool
 	multiline         bool
+}
+
+// stringPosition is a position in target as both a UTF-16 index and a byte offset.
+type stringPosition struct {
+	target string
+	index  int
+	offset int
 }
 
 func (rt *runtime) newRegExpObject(pattern string, flags string) *object {
@@ -83,39 +92,83 @@ func (o *object) regExpValue() regExpObject {
 	return value
 }
 
+// moveTo moves p to index, and reports false if index is out of range.
+// An index inside a surrogate pair moves p past the pair, as UTF-8 can't split it.
+func (p *stringPosition) moveTo(index int64) bool {
+	if index < 0 || index > int64(len(p.target)) {
+		return false
+	}
+	// Walk back from the last position, or forward from the start if that is closer.
+	if index < int64(p.index)/2 {
+		p.index, p.offset = 0, 0
+	}
+	for int64(p.index) > index {
+		chr, size := utf8.DecodeLastRuneInString(p.target[:p.offset])
+		p.offset -= size
+		p.index--
+		if chr > 0xFFFF {
+			p.index--
+		}
+	}
+	from := p.offset
+	for i, chr := range p.target[from:] {
+		p.offset = from + i
+		if int64(p.index) >= index {
+			return true
+		}
+		p.index++
+		if chr > 0xFFFF {
+			p.index++
+		}
+	}
+	p.offset = len(p.target)
+	return int64(p.index) >= index
+}
+
 func execRegExp(this *object, target string) (bool, []int) {
 	if this.class != classRegExpName {
 		panic(this.runtime.panicTypeError("Calling RegExp.exec on a non-RegExp object"))
 	}
-	lastIndex := this.get("lastIndex").number().int64
-	index := lastIndex
+	index := this.get("lastIndex").number().int64
 	global := this.get("global").bool()
 	if !global {
 		index = 0
 	}
 
+	regExp := this.regExpValue()
+	// lastIndex counts UTF-16 code units, but the regexp package counts bytes.
+	// Loops over a long string resume from the last position to avoid counting from its start.
+	start := regExp.lastPosition
+	if start.target != target {
+		start = stringPosition{target: target}
+	}
+
 	var result []int
-	if 0 > index || index > int64(len(target)) {
-	} else {
-		result = this.regExpValue().regularExpression.FindStringSubmatchIndex(target[index:])
+	if start.moveTo(index) {
+		result = regExp.regularExpression.FindStringSubmatchIndex(target[start.offset:])
 	}
 
 	if result == nil {
+		if global {
+			regExp.lastPosition = start
+			this.value = regExp
+		}
 		this.put("lastIndex", intValue(0), true)
 		return false, nil
 	}
 
-	startIndex := index
-	endIndex := int(lastIndex) + result[1]
 	// We do this shift here because the .FindStringSubmatchIndex above
 	// was done on a local subordinate slice of the string, not the whole string
 	for index, offset := range result {
 		if offset != -1 {
-			result[index] += int(startIndex)
+			result[index] += start.offset
 		}
 	}
 	if global {
-		this.put("lastIndex", intValue(endIndex), true)
+		end := start.index + utf16Length(target[start.offset:result[1]])
+		regExp.lastPosition = stringPosition{target: target, index: end, offset: result[1]}
+		this.value = regExp
+		this.put("lastIndex", intValue(end), true)
 	}
 
 	return true, result
