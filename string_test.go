@@ -205,6 +205,9 @@ func TestString_match(t *testing.T) {
             "abc___abc_abc__abc__abc".match(abc)
         `, "abc,abc,abc,abc,abc")
 		test(`abc.lastIndex`, 23)
+
+		// lastIndex counts UTF-16 code units, not bytes.
+		test(`abc = /本/g; "日本語本".match(abc); abc.lastIndex`, 4)
 	})
 }
 
@@ -249,6 +252,9 @@ func TestString_replace(t *testing.T) {
             var def = /sh/;
             [ abc.replace(def, "$'" + 'sch') ];
         `, "She sells seaells by the seashore.schells by the seashore.")
+
+		// lastIndex counts UTF-16 code units, not bytes.
+		test(`abc = /本/g; "日本語本".replace(abc, ""); abc.lastIndex`, 4)
 	})
 }
 
@@ -271,6 +277,11 @@ func TestString_search(t *testing.T) {
 		test(`"abc".search(/def/)`, -1)
 		test(`"abc".search(/c$/)`, 2)
 		test(`"abc".search(/$/)`, 3)
+
+		// Positions count UTF-16 code units, not bytes.
+		test(`"日本語abc".search(/abc/)`, 3)
+		test(`"😋a".search(/a/)`, 2)
+		test(`"日本語".search(/$/)`, 3)
 	})
 }
 

@@ -88,7 +88,14 @@ func indexRune(s, substr string) int {
 }
 
 func utf16Length(s string) int {
-	return len(utf16.Encode([]rune(s)))
+	length := 0
+	for _, chr := range s {
+		length++
+		if chr > 0xFFFF {
+			length++
+		}
+	}
+	return length
 }
 
 // clampStringPosition converts an integer position to an index in [0, length].
@@ -233,7 +240,7 @@ func builtinStringMatch(call FunctionCall) Value {
 	for index := range matchCount {
 		valueArray[index] = stringValue(target[result[index][0]:result[index][1]])
 	}
-	matcher.put("lastIndex", intValue(result[matchCount-1][1]), true)
+	matcher.put("lastIndex", intValue(utf16Length(target[:result[matchCount-1][1]])), true)
 	return objectValue(call.runtime.newArrayOf(valueArray))
 }
 
@@ -342,7 +349,7 @@ func builtinStringReplace(call FunctionCall) Value {
 	}
 
 	if global && searchObject != nil {
-		searchObject.put("lastIndex", intValue(lastIndex), true)
+		searchObject.put("lastIndex", intValue(utf16Length(string(target[:lastIndex]))), true)
 	}
 
 	return stringValue(string(result))
@@ -360,7 +367,7 @@ func builtinStringSearch(call FunctionCall) Value {
 	if result == nil {
 		return intValue(-1)
 	}
-	return intValue(result[0])
+	return intValue(utf16Length(target[:result[0]]))
 }
 
 func builtinStringSplit(call FunctionCall) Value {
